@@ -14,6 +14,12 @@ const mockAuth = {
   logout: vi.fn(),
 };
 
+const mockCategories = [
+  { id: 7, name: 'Tops' },
+  { id: 8, name: 'Bottoms' },
+  { id: 9, name: 'Uncategorized' },
+];
+
 function renderPage() {
   return render(
     <AuthContext.Provider value={mockAuth}>
@@ -44,8 +50,8 @@ describe('ClosetPage', () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => [
-          { id: 10, name: 'White T-Shirt' },
-          { id: 11, name: 'Blue Jeans' },
+          { id: 10, name: 'White T-Shirt', categoryId: 7, category: mockCategories[0] },
+          { id: 11, name: 'Blue Jeans', categoryId: 8, category: mockCategories[1] },
         ],
       })
       .mockResolvedValueOnce({
@@ -64,6 +70,10 @@ describe('ClosetPage', () => {
             items: [{ id: 10, name: 'White T-Shirt' }, { id: 11, name: 'Blue Jeans' }],
           },
         ],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockCategories,
       });
 
     renderPage();
@@ -80,13 +90,14 @@ describe('ClosetPage', () => {
     expect(screen.getByText('1 outfit')).toBeInTheDocument();
     expect(screen.getByText(/logged in as/i)).toBeInTheDocument();
     expect(screen.getByText('test@example.com')).toBeInTheDocument();
+    expect(screen.getByLabelText('Category for White T-Shirt')).toHaveValue('7');
   });
 
   it('opens the item detail view when a closet item is clicked', async () => {
     globalThis.fetch
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => [{ id: 10, name: 'White T-Shirt' }],
+        json: async () => [{ id: 10, name: 'White T-Shirt', categoryId: 7, category: mockCategories[0] }],
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -99,6 +110,10 @@ describe('ClosetPage', () => {
             items: [{ id: 10, name: 'White T-Shirt' }],
           },
         ],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockCategories,
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -138,6 +153,10 @@ describe('ClosetPage', () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => [],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockCategories,
       });
 
     renderPage();
@@ -156,7 +175,7 @@ describe('ClosetPage', () => {
     globalThis.fetch
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => [{ id: 10, name: 'White T-Shirt' }],
+        json: async () => [{ id: 10, name: 'White T-Shirt', categoryId: 7, category: mockCategories[0] }],
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -165,6 +184,10 @@ describe('ClosetPage', () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => [],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockCategories,
       });
 
     renderPage();
@@ -180,5 +203,62 @@ describe('ClosetPage', () => {
     });
 
     expect(globalThis.confirm).toHaveBeenCalledWith('Delete this item from your closet?');
+  });
+
+  it('filters by category and saves a changed item category', async () => {
+    globalThis.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          { id: 10, name: 'White T-Shirt', categoryId: 7, category: mockCategories[0] },
+          { id: 11, name: 'Blue Jeans', categoryId: 8, category: mockCategories[1] },
+        ],
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => [] })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          id: 11,
+          name: 'Blue Jeans',
+          categoryId: 7,
+          category: mockCategories[0],
+        }),
+      });
+
+    renderPage();
+
+    await screen.findByRole('button', { name: 'View outfits with Blue Jeans' });
+    fireEvent.change(screen.getByLabelText('Filter by category'), {
+      target: { value: '8' },
+    });
+
+    expect(screen.getByRole('button', { name: 'View outfits with Blue Jeans' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'View outfits with White T-Shirt' })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Category for Blue Jeans'), {
+      target: { value: '7' },
+    });
+
+    await waitFor(() => {
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/clothing/11'),
+        expect.objectContaining({
+          method: 'PUT',
+          headers: {
+            Authorization: 'Bearer token-123',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ categoryId: 7 }),
+        })
+      );
+    });
+
+    fireEvent.change(screen.getByLabelText('Filter by category'), {
+      target: { value: '' },
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Category for Blue Jeans')).toHaveValue('7');
+    });
   });
 });

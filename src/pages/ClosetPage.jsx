@@ -9,6 +9,9 @@ function ClosetPage() {
   const { user, token, logout } = useAuth();
   const navigate = useNavigate();
   const [items, setItems] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [updatingItems, setUpdatingItems] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedItem, setSelectedItem] = useState(null);
@@ -19,9 +22,10 @@ function ClosetPage() {
       try {
         setError(null);
         
-        const [clothingItems, outfits] = await Promise.all([
+        const [clothingItems, outfits, clothingCategories] = await Promise.all([
           apiRequest('/api/clothing', { token }),
           apiRequest('/api/outfits', { token }),
+          apiRequest('/api/clothing/categories', { token }),
         ]);
         
         // Calculate usage count for each item
@@ -37,6 +41,7 @@ function ClosetPage() {
         }).sort((a, b) => b.usageCount - a.usageCount);
         
         setItems(itemsWithUsage);
+        setCategories(clothingCategories);
       } catch (err) {
         console.error(err);
         setError('Could not load your closet');
@@ -49,6 +54,33 @@ function ClosetPage() {
       loadItems();
     }
   }, [token]);
+
+  async function updateItemCategory(item, categoryId) {
+    const nextCategoryId = Number(categoryId);
+    if (!nextCategoryId || nextCategoryId === item.categoryId) return;
+
+    setError(null);
+    setUpdatingItems((previous) => ({ ...previous, [item.id]: true }));
+
+    try {
+      const updatedItem = await apiRequest(`/api/clothing/${item.id}`, {
+        token,
+        method: 'PUT',
+        body: { categoryId: nextCategoryId },
+      });
+
+      setItems((previous) => previous.map((current) =>
+        current.id === item.id
+          ? { ...current, ...updatedItem, usageCount: current.usageCount }
+          : current
+      ));
+    } catch (err) {
+      console.error(err);
+      setError(`Could not update category for ${item.name}: ${err.message}`);
+    } finally {
+      setUpdatingItems((previous) => ({ ...previous, [item.id]: false }));
+    }
+  }
 
   async function viewItemOutfits(item) {
     setSelectedItem(item);
@@ -124,15 +156,31 @@ function ClosetPage() {
         </div>
       )}
 
-      {!loading && !error && items.length > 0 && !selectedItem && (
+      {!loading && items.length > 0 && !selectedItem && (
         <div className="closet-content">
           <div className="closet-stats">
             <h2>{items.length} Clothing Items</h2>
-            <p>Click any item to see all outfits you've worn it with</p>
+            <p>Choose an item to see outfits, or update its category.</p>
           </div>
+
+          <label className="category-filter-label" htmlFor="category-filter">
+            Filter by category
+            <select
+              id="category-filter"
+              value={categoryFilter}
+              onChange={(event) => setCategoryFilter(event.target.value)}
+            >
+              <option value="">All categories</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>{category.name}</option>
+              ))}
+            </select>
+          </label>
           
           <div className="items-grid">
-            {items.map((item) => (
+            {items
+              .filter((item) => !categoryFilter || String(item.categoryId) === categoryFilter)
+              .map((item) => (
               <div 
                 key={item.id} 
                 className="item-card"
@@ -146,6 +194,19 @@ function ClosetPage() {
                   <div className="item-name">{item.name}</div>
                   <div className="item-count">{item.usageCount} outfit{item.usageCount !== 1 ? 's' : ''}</div>
                 </button>
+                <label className="item-category-label">
+                  Category
+                  <select
+                    aria-label={`Category for ${item.name}`}
+                    value={item.categoryId}
+                    disabled={Boolean(updatingItems[item.id])}
+                    onChange={(event) => updateItemCategory(item, event.target.value)}
+                  >
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>{category.name}</option>
+                    ))}
+                  </select>
+                </label>
                 <button 
                   onClick={(e) => {
                     e.stopPropagation();
@@ -159,6 +220,9 @@ function ClosetPage() {
               </div>
             ))}
           </div>
+          {items.filter((item) => !categoryFilter || String(item.categoryId) === categoryFilter).length === 0 && (
+            <p className="category-empty-state">No clothing items in this category.</p>
+          )}
         </div>
       )}
 
