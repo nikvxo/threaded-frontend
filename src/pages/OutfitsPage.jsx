@@ -38,6 +38,8 @@ function OutfitsPage() {
   const [error, setError] = useState(null);
   const [search, setSearch] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [itemCategoryId, setItemCategoryId] = useState('');
 
   const [editingId, setEditingId] = useState(null);
   const [editingTitle, setEditingTitle] = useState('');
@@ -45,6 +47,7 @@ function OutfitsPage() {
   const [editingImageUrl, setEditingImageUrl] = useState('');
   const [editingSelectedFile, setEditingSelectedFile] = useState(null);
   const [editingWornOn, setEditingWornOn] = useState('');
+  const [editingItemCategoryId, setEditingItemCategoryId] = useState('');
 
   const [modalImageUrl, setModalImageUrl] = useState(null);
 
@@ -53,8 +56,14 @@ function OutfitsPage() {
     async function loadOutfits() {
       try {
         setError(null);
-        const data = await apiRequest('/api/outfits', { token });
+        const [data, clothingCategories] = await Promise.all([
+          apiRequest('/api/outfits', { token }),
+          apiRequest('/api/clothing/categories', { token }),
+        ]);
         setOutfits(data);
+        setCategories(clothingCategories);
+        const uncategorized = clothingCategories.find((category) => category.name === 'Uncategorized');
+        if (uncategorized) setItemCategoryId(String(uncategorized.id));
       } catch (err) {
         console.error(err);
         setError(`Could not load outfits: ${err.message}`);
@@ -95,12 +104,17 @@ function OutfitsPage() {
         .map((t) => t.trim())
         .filter(Boolean);
 
+      const itemCategories = itemCategoryId
+        ? itemNames.map((name) => ({ name, categoryId: Number(itemCategoryId) }))
+        : undefined;
+
       const newOutfit = await apiRequest('/api/outfits', {
         method: 'POST',
         token,
         body: {
           title: title.trim(),
           itemNames,
+          itemCategories,
           imageUrl: newImageUrl,
           wornOn: wornOn ? `${wornOn}T12:00:00.000Z` : new Date().toISOString(),
         },
@@ -146,6 +160,8 @@ function OutfitsPage() {
     setEditingImageUrl(outfit.imageUrl || '');
     setEditingSelectedFile(null);
     setEditingWornOn(outfit.wornOn ? new Date(outfit.wornOn).toISOString().split('T')[0] : '');
+    const firstItemCategoryId = outfit.items?.find((item) => item.categoryId)?.categoryId;
+    setEditingItemCategoryId(firstItemCategoryId ? String(firstItemCategoryId) : itemCategoryId);
     setError(null);
   }
 
@@ -182,12 +198,17 @@ function OutfitsPage() {
         .map((t) => t.trim())
         .filter(Boolean);
 
+      const itemCategories = editingItemCategoryId
+        ? itemNames.map((name) => ({ name, categoryId: Number(editingItemCategoryId) }))
+        : undefined;
+
       const updated = await apiRequest(`/api/outfits/${id}`, {
         method: 'PUT',
         token,
         body: {
           title: editingTitle.trim(),
           itemNames,
+          itemCategories,
           imageUrl: finalImageUrl,
           wornOn: editingWornOn ? `${editingWornOn}T12:00:00.000Z` : undefined,
         },
@@ -245,6 +266,16 @@ function OutfitsPage() {
             onChange={(e) => setItemsInput(e.target.value)}
             placeholder="Clothing items (comma separated: blue jeans, white t-shirt)"
           />
+          <label htmlFor="outfit-item-category">Category for new items</label>
+          <select
+            id="outfit-item-category"
+            value={itemCategoryId}
+            onChange={(event) => setItemCategoryId(event.target.value)}
+          >
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>{category.name}</option>
+            ))}
+          </select>
           <label htmlFor="outfit-worn-on">Date worn</label>
           <input
             id="outfit-worn-on"
@@ -321,6 +352,16 @@ function OutfitsPage() {
                     onChange={(e) => setEditingWornOn(e.target.value)}
                     placeholder="Date worn"
                   />
+                  <label htmlFor={`editing-category-${o.id}`}>Category for items</label>
+                  <select
+                    id={`editing-category-${o.id}`}
+                    value={editingItemCategoryId}
+                    onChange={(event) => setEditingItemCategoryId(event.target.value)}
+                  >
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>{category.name}</option>
+                    ))}
+                  </select>
                   <label>Replace image:</label>
                   <input
                     type="file"

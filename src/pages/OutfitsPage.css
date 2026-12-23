@@ -109,9 +109,16 @@
   color: #4a3c31;
 }
 
-.edit-outfit-form input, .edit-outfit-form select {
+ .edit-outfit-form input, .edit-outfit-form select,
+.add-outfit-form select {
   width: 100%;
+  min-height: 2.5rem;
   box-sizing: border-box;
+  border: 1px solid #a89c8d;
+  border-radius: 4px;
+  background: #fff;
+  color: #27231f;
+  font: inherit;
 }
 
 .search-bar {

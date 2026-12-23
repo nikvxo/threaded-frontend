@@ -4,6 +4,12 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import OutfitsPage from './OutfitsPage.jsx';
 import { AuthContext } from '../context/AuthContextInstance.js';
 
+const mockCategories = [
+  { id: 7, name: 'Tops' },
+  { id: 8, name: 'Bottoms' },
+  { id: 9, name: 'Uncategorized' },
+];
+
 const mockAuth = {
   user: { email: 'test@example.com' },
   token: 'token-123',
@@ -37,7 +43,8 @@ describe('OutfitsPage', () => {
   });
 
   it('loads and renders outfits for the signed-in user', async () => {
-    globalThis.fetch.mockResolvedValueOnce({
+    globalThis.fetch
+      .mockResolvedValueOnce({
       ok: true,
       json: async () => [
         {
@@ -48,7 +55,8 @@ describe('OutfitsPage', () => {
           items: [{ id: 10, name: 'White T-Shirt' }],
         },
       ],
-    });
+    })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories });
 
     renderPage();
 
@@ -72,7 +80,8 @@ describe('OutfitsPage', () => {
   });
 
   it('filters outfits by title or item name', async () => {
-    globalThis.fetch.mockResolvedValueOnce({
+    globalThis.fetch
+      .mockResolvedValueOnce({
       ok: true,
       json: async () => [
         {
@@ -90,7 +99,8 @@ describe('OutfitsPage', () => {
           items: [{ id: 11, name: 'Running Shorts' }],
         },
       ],
-    });
+    })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories });
 
     renderPage();
 
@@ -110,10 +120,9 @@ describe('OutfitsPage', () => {
   });
 
   it('rejects an unsupported image before making an upload request', async () => {
-    globalThis.fetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => [],
-    });
+    globalThis.fetch
+      .mockResolvedValueOnce({ ok: true, json: async () => [] })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories });
 
     renderPage();
 
@@ -128,17 +137,77 @@ describe('OutfitsPage', () => {
     fireEvent.submit(screen.getByRole('button', { name: 'Add Outfit' }).closest('form'));
 
     expect(await screen.findByText('Use a PNG, JPEG, or GIF image.')).toBeInTheDocument();
-    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    expect(globalThis.fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+  });
+
+  it('creates categorized outfit items in the API request', async () => {
+    globalThis.fetch
+      .mockResolvedValueOnce({ ok: true, json: async () => [] })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ imageUrl: 'https://example.com/upload.jpg' }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          id: 1,
+          title: 'Office Fit',
+          imageUrl: 'https://example.com/upload.jpg',
+          wornOn: '2026-12-22T12:00:00.000Z',
+          items: [{ id: 10, name: 'White Shirt' }, { id: 11, name: 'Navy Trousers' }],
+        }),
+      });
+
+    renderPage();
+    await screen.findByLabelText('Category for new items');
+
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: 'Office Fit' },
+    });
+    fireEvent.change(screen.getByLabelText('Clothing items'), {
+      target: { value: 'White Shirt, Navy Trousers' },
+    });
+    fireEvent.change(screen.getByLabelText('Outfit image'), {
+      target: {
+        files: [new File(['image'], 'office.png', { type: 'image/png' })],
+      },
+    });
+    fireEvent.change(screen.getByLabelText('Category for new items'), {
+      target: { value: '7' },
+    });
+    fireEvent.submit(screen.getByRole('button', { name: 'Add Outfit' }).closest('form'));
+
+    await waitFor(() => {
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/outfits'),
+        expect.objectContaining({
+          method: 'POST',
+          body: expect.stringContaining('itemCategories'),
+        })
+      );
+    });
+
+    const outfitCall = globalThis.fetch.mock.calls.find(([url, options]) =>
+      String(url).includes('/api/outfits') && options?.method === 'POST'
+    );
+    expect(JSON.parse(outfitCall[1].body)).toMatchObject({
+      itemNames: ['White Shirt', 'Navy Trousers'],
+      itemCategories: [
+        { name: 'White Shirt', categoryId: 7 },
+        { name: 'Navy Trousers', categoryId: 7 },
+      ],
+    });
   });
 
   it('shows a useful message when loading outfits fails', async () => {
-    globalThis.fetch.mockResolvedValueOnce({
-      ok: false,
-      status: 503,
-      statusText: 'Service Unavailable',
-      headers: { get: () => 'application/json' },
-      json: async () => ({ error: 'Outfit service is unavailable' }),
-    });
+    globalThis.fetch
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        statusText: 'Service Unavailable',
+        headers: { get: () => 'application/json' },
+        json: async () => ({ error: 'Outfit service is unavailable' }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories });
 
     renderPage();
 
