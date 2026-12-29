@@ -121,13 +121,43 @@
   font: inherit;
 }
 
+.outfit-search-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.75rem;
+  max-width: 750px;
+  margin: 0 auto 1.5rem;
+}
+
 .search-bar {
-  margin: 0 auto 1.5rem auto;
+  flex: 1 1 300px;
   width: 100%;
   max-width: 500px;
   display: block;
   padding: 0.8rem 1.5rem;
   font-size: 1rem;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+.date-filter {
+  display: flex;
+  flex: 0 1 220px;
+  flex-direction: column;
+  gap: 0.35rem;
+  color: #4a3c31;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.date-filter input {
+  width: 100%;
+  min-height: 2.8rem;
+  box-sizing: border-box;
+  margin: 0;
 }
 
 /* Button hover states */

@@ -29,6 +29,8 @@ npm install
 npm run dev
 ```
 
+Use Node.js 20.19+ or 22.12+.
+
 Set environment variable:
 ```
 VITE_API_URL=http://localhost:3000

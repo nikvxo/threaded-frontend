@@ -6,7 +6,7 @@ import { useAuth } from '../hooks/useAuth.js';
 import './OutfitsPage.css';
 import ImageModal from '../components/ImageModal.jsx';
 
-const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const VALID_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif'];
 
 function validateOutfitForm({ title, selectedFile, wornOn }) {
@@ -16,13 +16,23 @@ function validateOutfitForm({ title, selectedFile, wornOn }) {
     return 'Use a PNG, JPEG, or GIF image.';
   }
   if (selectedFile.size > MAX_IMAGE_SIZE) {
-    return 'Images must be 10 MB or smaller.';
+    return 'Images must be 5 MB or smaller.';
   }
   if (wornOn && wornOn > new Date().toISOString().split('T')[0]) {
     return 'The date worn cannot be in the future.';
   }
 
   return null;
+}
+
+function getLocalDateValue(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function OutfitsPage() {
@@ -37,6 +47,7 @@ function OutfitsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [search, setSearch] = useState('');
+  const [dateSearch, setDateSearch] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [categories, setCategories] = useState([]);
   const [itemCategoryId, setItemCategoryId] = useState('');
@@ -224,17 +235,14 @@ function OutfitsPage() {
   const normalizedSearch = search.toLowerCase();
 
   const filteredOutfits = outfits.filter((o) => {
-      if (!normalizedSearch) return true;
+    const matchesText = !normalizedSearch
+      || o.title.toLowerCase().includes(normalizedSearch)
+      || (Array.isArray(o.items)
+        && o.items.some((item) => item.name.toLowerCase().includes(normalizedSearch)));
+    const matchesDate = !dateSearch || getLocalDateValue(o.wornOn) === dateSearch;
 
-      const inTitle = o.title.toLowerCase().includes(normalizedSearch);
-      const inItems = Array.isArray(o.items)
-        ? o.items.some((item) =>
-            item.name.toLowerCase().includes(normalizedSearch)
-          )
-        : false;
-
-      return inTitle || inItems;
-    });
+    return matchesText && matchesDate;
+  });
 
   return (
     <>
@@ -296,12 +304,24 @@ function OutfitsPage() {
           </button>
         </form>
 
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by title or item..."
-          className="search-bar"
-        />
+        <div className="outfit-search-filters">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by title or item..."
+            aria-label="Search by title or item"
+            className="search-bar"
+          />
+          <label className="date-filter" htmlFor="outfit-date-filter">
+            Filter by date worn
+            <input
+              id="outfit-date-filter"
+              type="date"
+              value={dateSearch}
+              onChange={(e) => setDateSearch(e.target.value)}
+            />
+          </label>
+        </div>
 
         {loading && (
           <div className="loading-state">

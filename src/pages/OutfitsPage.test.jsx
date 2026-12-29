@@ -79,7 +79,7 @@ describe('OutfitsPage', () => {
     );
   });
 
-  it('filters outfits by title or item name', async () => {
+  it('filters outfits by title, item name, and worn date', async () => {
     globalThis.fetch
       .mockResolvedValueOnce({
       ok: true,
@@ -117,6 +117,18 @@ describe('OutfitsPage', () => {
     });
 
     expect(screen.queryByRole('heading', { name: 'Work Uniform' })).toBeNull();
+
+    fireEvent.change(screen.getByPlaceholderText('Search by title or item...'), {
+      target: { value: '' },
+    });
+    fireEvent.change(screen.getByLabelText('Filter by date worn'), {
+      target: { value: '2026-06-29' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Work Uniform' })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('heading', { name: 'Gym Fit' })).toBeNull();
   });
 
   it('rejects an unsupported image before making an upload request', async () => {
@@ -139,6 +151,27 @@ describe('OutfitsPage', () => {
     expect(await screen.findByText('Use a PNG, JPEG, or GIF image.')).toBeInTheDocument();
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
     expect(globalThis.fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+  });
+
+  it('rejects images larger than the backend upload limit', async () => {
+    globalThis.fetch
+      .mockResolvedValueOnce({ ok: true, json: async () => [] })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories });
+
+    renderPage();
+
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: 'New Outfit' },
+    });
+    fireEvent.change(screen.getByLabelText('Outfit image'), {
+      target: {
+        files: [new File(['x'.repeat(5 * 1024 * 1024 + 1)], 'large.png', { type: 'image/png' })],
+      },
+    });
+    fireEvent.submit(screen.getByRole('button', { name: 'Add Outfit' }).closest('form'));
+
+    expect(await screen.findByText('Images must be 5 MB or smaller.')).toBeInTheDocument();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 
   it('creates categorized outfit items in the API request', async () => {

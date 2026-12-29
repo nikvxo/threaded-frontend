@@ -85,7 +85,7 @@ function HomePage() {
         <div style={{ padding: '1.5rem', backgroundColor: '#eaddc7', borderRadius: '8px' }}>
           <h3 style={{ color: '#4a3c31', marginBottom: '0.5rem' }}>🔍 Search</h3>
           <p style={{ color: '#5f564d', fontSize: '0.95rem', margin: 0 }}>
-            Find outfits by date, title, or items
+            Find outfits by date, title, or clothing items
           </p>
         </div>
       </div>

@@ -12,6 +12,7 @@ describe('apiRequest', () => {
   it('adds authentication and serializes JSON request bodies', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
+      headers: { get: () => 'application/json' },
       json: async () => ({ id: 1 }),
     });
 
@@ -53,5 +54,34 @@ describe('apiRequest', () => {
     });
 
     expect(ApiError).toBeDefined();
+  });
+
+  it('returns null for successful empty responses', async () => {
+    const json = vi.fn();
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 204,
+      headers: { get: () => null },
+      json,
+    });
+
+    await expect(
+      apiRequest('/api/outfits/1', { method: 'DELETE', token: 'token-123' })
+    ).resolves.toBeNull();
+    expect(json).not.toHaveBeenCalled();
+  });
+
+  it('reads successful text responses without trying to parse JSON', async () => {
+    const json = vi.fn();
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'text/plain' },
+      json,
+      text: async () => 'ready',
+    });
+
+    await expect(apiRequest('/api/status')).resolves.toBe('ready');
+    expect(json).not.toHaveBeenCalled();
   });
 });

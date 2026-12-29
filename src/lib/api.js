@@ -10,9 +10,16 @@ export class ApiError extends Error {
 }
 
 async function parseResponse(res) {
+  if (res.status === 204 || res.status === 205) {
+    return null;
+  }
+
   const contentType = (res.headers && typeof res.headers.get === 'function' && res.headers.get('content-type')) || '';
   const hasJsonMethod = res && typeof res.json === 'function';
-  const isJson = contentType.includes('application/json') || hasJsonMethod;
+  const hasTextMethod = res && typeof res.text === 'function';
+  const isJson =
+    contentType.includes('application/json') ||
+    (!contentType && hasJsonMethod && !hasTextMethod);
   const data = isJson ? await res.json() : await res.text();
 
   if (!res.ok) {
