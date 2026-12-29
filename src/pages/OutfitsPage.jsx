@@ -35,6 +35,20 @@ function getLocalDateValue(value) {
   return `${year}-${month}-${day}`;
 }
 
+async function removeUnattachedUpload(imageUrl, token) {
+  if (!imageUrl) return;
+
+  try {
+    await apiRequest('/api/upload', {
+      method: 'DELETE',
+      token,
+      body: { imageUrl },
+    });
+  } catch (error) {
+    console.error('Failed to clean up an unused uploaded image', error);
+  }
+}
+
 function OutfitsPage() {
   const { user, token, logout } = useAuth();
   const navigate = useNavigate();
@@ -99,6 +113,7 @@ function OutfitsPage() {
     setError(null);
     setSubmitting(true);
 
+    let uploadedImageUrl;
     try {
       const formData = new FormData();
       formData.append('image', selectedFile);
@@ -108,7 +123,7 @@ function OutfitsPage() {
         token,
         body: formData,
       });
-      const newImageUrl = uploadData.imageUrl;
+      uploadedImageUrl = uploadData.imageUrl;
 
       const itemNames = itemsInput
         .split(',')
@@ -126,7 +141,7 @@ function OutfitsPage() {
           title: title.trim(),
           itemNames,
           itemCategories,
-          imageUrl: newImageUrl,
+          imageUrl: uploadedImageUrl,
           wornOn: wornOn ? `${wornOn}T12:00:00.000Z` : new Date().toISOString(),
         },
       });
@@ -142,6 +157,7 @@ function OutfitsPage() {
 
     } catch (err) {
       console.error(err);
+      await removeUnattachedUpload(uploadedImageUrl, token);
       setError(`Could not create outfit: ${err.message}`);
     } finally {
       setSubmitting(false);
@@ -189,6 +205,7 @@ function OutfitsPage() {
 
     setError(null);
 
+    let uploadedImageUrl;
     try {
       let finalImageUrl = editingImageUrl;
 
@@ -202,6 +219,7 @@ function OutfitsPage() {
           body: formData,
         });
         finalImageUrl = uploadData.imageUrl;
+        uploadedImageUrl = uploadData.imageUrl;
       }
 
       const itemNames = editingItemsInput
@@ -228,6 +246,7 @@ function OutfitsPage() {
       cancelEdit();
     } catch (err) {
       console.error(err);
+      await removeUnattachedUpload(uploadedImageUrl, token);
       setError(`Could not update outfit: ${err.message}`);
     }
   }

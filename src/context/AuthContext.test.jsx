@@ -1,8 +1,9 @@
-import { render, renderHook, screen, cleanup, waitFor} from '@testing-library/react';
+import { act, render, renderHook, screen, cleanup, waitFor} from '@testing-library/react';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'; 
 import { AuthProvider } from './AuthContext.jsx';
 import { useAuth } from '../hooks/useAuth.js'; 
 import { API_URL } from '../config.js';
+import { apiRequest } from '../lib/api.js';
 
 
 // create a component that uses useAuth to expose auth values as text in DOM 
@@ -204,5 +205,31 @@ describe('AuthProvider login', () => {
     expect(result.current.user).toBeNull();
     expect(result.current.token).toBeNull();
     expect(localStorage.getItem('threaded_auth')).toBeNull();
+  });
+
+  it('clears persisted auth when an authenticated request returns 401', async () => {
+    const user = { id: 1, email: 'test@example.com' };
+    const token = 'token-abc-123';
+    localStorage.setItem('threaded_auth', JSON.stringify({ user, token }));
+    globalThis.fetch.mockResolvedValue({
+      ok: false,
+      status: 401,
+      statusText: 'Unauthorized',
+      headers: { get: () => 'application/json' },
+      json: async () => ({ error: 'Invalid or expired token' }),
+    });
+
+    const { result } = renderAuthHook();
+
+    await act(async () => {
+      await expect(apiRequest('/api/auth/me', { token })).rejects.toThrow(
+        'Invalid or expired token'
+      );
+    });
+
+    await waitFor(() => {
+      expect(result.current.isAuthenticated).toBe(false);
+      expect(localStorage.getItem('threaded_auth')).toBeNull();
+    });
   });
 });

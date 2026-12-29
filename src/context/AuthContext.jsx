@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AuthContext } from './AuthContextInstance.js';
-import { apiRequest, ApiError } from '../lib/api.js';
+import { apiRequest, ApiError, AUTH_EXPIRED_EVENT } from '../lib/api.js';
 
 function getInitialAuth() {
   const raw = localStorage.getItem('threaded_auth');
@@ -20,6 +20,16 @@ function getInitialAuth() {
 
 export function AuthProvider({ children }) {
   const [auth, setAuth] = useState(getInitialAuth);
+
+  useEffect(() => {
+    function clearExpiredAuth() {
+      setAuth({ user: null, token: null });
+      localStorage.removeItem('threaded_auth');
+    }
+
+    window.addEventListener(AUTH_EXPIRED_EVENT, clearExpiredAuth);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, clearExpiredAuth);
+  }, []);
 
   function saveAuth(user, token) {
     const next = { user, token };

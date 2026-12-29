@@ -1,5 +1,7 @@
 import { API_URL } from '../config.js';
 
+export const AUTH_EXPIRED_EVENT = 'threaded:auth-expired';
+
 export class ApiError extends Error {
   constructor(message, status, data = null) {
     super(message);
@@ -57,6 +59,10 @@ export async function apiRequest(path, options = {}) {
     headers: requestHeaders,
     body: requestBody,
   });
+
+  if (res.status === 401 && token && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+  }
 
   return parseResponse(res);
 }

@@ -174,6 +174,47 @@ describe('OutfitsPage', () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 
+  it('cleans up an uploaded image when outfit creation fails', async () => {
+    globalThis.fetch
+      .mockResolvedValueOnce({ ok: true, json: async () => [] })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ imageUrl: 'https://example.com/unused.png' }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        statusText: 'Internal Server Error',
+        headers: { get: () => 'application/json' },
+        json: async () => ({ error: 'Could not create outfit' }),
+      })
+      .mockResolvedValueOnce({ ok: true, status: 204 });
+
+    renderPage();
+    await screen.findByLabelText('Category for new items');
+
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: 'Failed outfit' },
+    });
+    fireEvent.change(screen.getByLabelText('Outfit image'), {
+      target: {
+        files: [new File(['image'], 'outfit.png', { type: 'image/png' })],
+      },
+    });
+    fireEvent.submit(screen.getByRole('button', { name: 'Add Outfit' }).closest('form'));
+
+    expect(await screen.findByText(/could not create outfit/i)).toBeInTheDocument();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(5);
+    expect(globalThis.fetch).toHaveBeenLastCalledWith(
+      expect.stringContaining('/api/upload'),
+      expect.objectContaining({
+        method: 'DELETE',
+        body: JSON.stringify({ imageUrl: 'https://example.com/unused.png' }),
+      })
+    );
+  });
+
   it('creates categorized outfit items in the API request', async () => {
     globalThis.fetch
       .mockResolvedValueOnce({ ok: true, json: async () => [] })
