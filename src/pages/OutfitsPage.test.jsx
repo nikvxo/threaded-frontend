@@ -290,6 +290,56 @@ describe('OutfitsPage', () => {
     });
   });
 
+  it('shows a pending state and prevents cancel while saving an edit', async () => {
+    let resolveUpdate;
+    const updateResponse = new Promise((resolve) => {
+      resolveUpdate = resolve;
+    });
+
+    globalThis.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: 1,
+            title: 'Casual Friday',
+            imageUrl: 'https://example.com/outfit-1.jpg',
+            wornOn: '2026-06-30T12:00:00.000Z',
+            items: [],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories })
+      .mockReturnValueOnce(updateResponse);
+
+    renderPage();
+    await screen.findByRole('heading', { name: 'Casual Friday' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByPlaceholderText('Title'), {
+      target: { value: 'Updated Friday' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('button', { name: 'Saving...' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(3);
+
+    resolveUpdate({
+      ok: true,
+      json: async () => ({
+        id: 1,
+        title: 'Updated Friday',
+        imageUrl: 'https://example.com/outfit-1.jpg',
+        wornOn: '2026-06-30T12:00:00.000Z',
+        items: [],
+      }),
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Updated Friday' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+  });
+
   it('rejects an edit date after the user local calendar day', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-06-30T06:30:00.000Z'));

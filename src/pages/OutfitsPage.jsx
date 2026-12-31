@@ -1,5 +1,5 @@
 // src/pages/OutfitsPage.jsx
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../lib/api.js';
 import { useAuth } from '../hooks/useAuth.js';
@@ -82,6 +82,8 @@ function OutfitsPage() {
   const [editingSelectedFile, setEditingSelectedFile] = useState(null);
   const [editingWornOn, setEditingWornOn] = useState('');
   const [editingItemCategoryId, setEditingItemCategoryId] = useState('');
+  const [editingSubmitting, setEditingSubmitting] = useState(false);
+  const editSaveInProgress = useRef(false);
 
   const [modalImageUrl, setModalImageUrl] = useState(null);
 
@@ -210,6 +212,8 @@ function OutfitsPage() {
   }
 
   async function handleSaveEdit(id) {
+    if (editSaveInProgress.current) return;
+
     const validationError = validateOutfitForm({
       title: editingTitle,
       selectedFile: editingSelectedFile,
@@ -221,7 +225,9 @@ function OutfitsPage() {
       return;
     }
 
+    editSaveInProgress.current = true;
     setError(null);
+    setEditingSubmitting(true);
 
     let uploadedImageUrl;
     try {
@@ -266,6 +272,9 @@ function OutfitsPage() {
       console.error(err);
       await removeUnattachedUpload(uploadedImageUrl, token);
       setError(`Could not update outfit: ${err.message}`);
+    } finally {
+      editSaveInProgress.current = false;
+      setEditingSubmitting(false);
     }
   }
 
@@ -427,8 +436,10 @@ function OutfitsPage() {
                     onChange={(e) => setEditingSelectedFile(e.target.files[0])}
                   />
                   <div className="outfit-card-actions">
-                    <button onClick={() => handleSaveEdit(o.id)}>Save</button>
-                    <button onClick={cancelEdit}>Cancel</button>
+                    <button disabled={editingSubmitting} onClick={() => handleSaveEdit(o.id)}>
+                      {editingSubmitting ? 'Saving...' : 'Save'}
+                    </button>
+                    <button disabled={editingSubmitting} onClick={cancelEdit}>Cancel</button>
                   </div>
                 </div>
               ) : (
