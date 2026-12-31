@@ -174,6 +174,46 @@ describe('OutfitsPage', () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    {
+      description: 'unsupported image types',
+      file: new File(['not an image'], 'notes.txt', { type: 'text/plain' }),
+      message: 'Use a PNG, JPEG, or GIF image.',
+    },
+    {
+      description: 'images larger than the backend upload limit',
+      file: new File(['x'.repeat(5 * 1024 * 1024 + 1)], 'large.png', { type: 'image/png' }),
+      message: 'Images must be 5 MB or smaller.',
+    },
+  ])('rejects $description before uploading an edit replacement', async ({ file, message }) => {
+    globalThis.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: 1,
+            title: 'Casual Friday',
+            imageUrl: 'https://example.com/outfit-1.jpg',
+            wornOn: '2026-06-30T12:00:00.000Z',
+            items: [],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories });
+
+    renderPage();
+    await screen.findByRole('heading', { name: 'Casual Friday' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Replace image:'), {
+      target: { files: [file] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('cleans up an uploaded image when outfit creation fails', async () => {
     globalThis.fetch
       .mockResolvedValueOnce({ ok: true, json: async () => [] })

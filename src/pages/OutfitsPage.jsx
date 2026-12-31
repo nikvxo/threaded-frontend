@@ -9,15 +9,22 @@ import ImageModal from '../components/ImageModal.jsx';
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const VALID_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif'];
 
+function validateImageFile(file) {
+  if (!VALID_IMAGE_TYPES.includes(file.type)) {
+    return 'Use a PNG, JPEG, or GIF image.';
+  }
+  if (file.size > MAX_IMAGE_SIZE) {
+    return 'Images must be 5 MB or smaller.';
+  }
+
+  return null;
+}
+
 function validateOutfitForm({ title, selectedFile, wornOn }) {
   if (!title.trim()) return 'A title is required.';
   if (!selectedFile) return 'An outfit image is required.';
-  if (!VALID_IMAGE_TYPES.includes(selectedFile.type)) {
-    return 'Use a PNG, JPEG, or GIF image.';
-  }
-  if (selectedFile.size > MAX_IMAGE_SIZE) {
-    return 'Images must be 5 MB or smaller.';
-  }
+  const imageError = validateImageFile(selectedFile);
+  if (imageError) return imageError;
   if (wornOn && wornOn > new Date().toISOString().split('T')[0]) {
     return 'The date worn cannot be in the future.';
   }
@@ -202,6 +209,14 @@ function OutfitsPage() {
 
   async function handleSaveEdit(id) {
     if (!editingTitle.trim()) return;
+
+    if (editingSelectedFile) {
+      const imageError = validateImageFile(editingSelectedFile);
+      if (imageError) {
+        setError(imageError);
+        return;
+      }
+    }
 
     setError(null);
 
@@ -401,8 +416,9 @@ function OutfitsPage() {
                       <option key={category.id} value={category.id}>{category.name}</option>
                     ))}
                   </select>
-                  <label>Replace image:</label>
+                  <label htmlFor={`editing-image-${o.id}`}>Replace image:</label>
                   <input
+                    id={`editing-image-${o.id}`}
                     type="file"
                     accept="image/png, image/jpeg, image/gif"
                     onChange={(e) => setEditingSelectedFile(e.target.files[0])}
