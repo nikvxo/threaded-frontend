@@ -20,12 +20,14 @@ function validateImageFile(file) {
   return null;
 }
 
-function validateOutfitForm({ title, selectedFile, wornOn }) {
+function validateOutfitForm({ title, selectedFile, wornOn, requireImage = true }) {
   if (!title.trim()) return 'A title is required.';
-  if (!selectedFile) return 'An outfit image is required.';
-  const imageError = validateImageFile(selectedFile);
-  if (imageError) return imageError;
-  if (wornOn && wornOn > new Date().toISOString().split('T')[0]) {
+  if (!selectedFile && requireImage) return 'An outfit image is required.';
+  if (selectedFile) {
+    const imageError = validateImageFile(selectedFile);
+    if (imageError) return imageError;
+  }
+  if (wornOn && wornOn > getLocalDateValue(new Date())) {
     return 'The date worn cannot be in the future.';
   }
 
@@ -193,7 +195,7 @@ function OutfitsPage() {
     setEditingItemsInput(outfit.items?.map(item => item.name).join(', ') || '');
     setEditingImageUrl(outfit.imageUrl || '');
     setEditingSelectedFile(null);
-    setEditingWornOn(outfit.wornOn ? new Date(outfit.wornOn).toISOString().split('T')[0] : '');
+    setEditingWornOn(outfit.wornOn ? getLocalDateValue(outfit.wornOn) : '');
     const firstItemCategoryId = outfit.items?.find((item) => item.categoryId)?.categoryId;
     setEditingItemCategoryId(firstItemCategoryId ? String(firstItemCategoryId) : itemCategoryId);
     setError(null);
@@ -208,14 +210,15 @@ function OutfitsPage() {
   }
 
   async function handleSaveEdit(id) {
-    if (!editingTitle.trim()) return;
-
-    if (editingSelectedFile) {
-      const imageError = validateImageFile(editingSelectedFile);
-      if (imageError) {
-        setError(imageError);
-        return;
-      }
+    const validationError = validateOutfitForm({
+      title: editingTitle,
+      selectedFile: editingSelectedFile,
+      wornOn: editingWornOn,
+      requireImage: false,
+    });
+    if (validationError) {
+      setError(validationError);
+      return;
     }
 
     setError(null);

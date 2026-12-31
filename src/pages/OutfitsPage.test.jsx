@@ -39,6 +39,7 @@ describe('OutfitsPage', () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     globalThis.fetch = originalFetch;
   });
 
@@ -212,6 +213,153 @@ describe('OutfitsPage', () => {
 
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a validation error instead of silently ignoring a blank edit title', async () => {
+    globalThis.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: 1,
+            title: 'Casual Friday',
+            imageUrl: 'https://example.com/outfit-1.jpg',
+            wornOn: '2026-06-30T12:00:00.000Z',
+            items: [],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories });
+
+    renderPage();
+    await screen.findByRole('heading', { name: 'Casual Friday' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByPlaceholderText('Title'), {
+      target: { value: '   ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('A title is required.')).toBeInTheDocument();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('saves an edit without requiring a replacement image', async () => {
+    globalThis.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: 1,
+            title: 'Casual Friday',
+            imageUrl: 'https://example.com/outfit-1.jpg',
+            wornOn: '2026-06-30T12:00:00.000Z',
+            items: [],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          id: 1,
+          title: 'Updated Friday',
+          imageUrl: 'https://example.com/outfit-1.jpg',
+          wornOn: '2026-06-30T12:00:00.000Z',
+          items: [],
+        }),
+      });
+
+    renderPage();
+    await screen.findByRole('heading', { name: 'Casual Friday' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByPlaceholderText('Title'), {
+      target: { value: 'Updated Friday' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/outfits/1'),
+        expect.objectContaining({
+          method: 'PUT',
+          body: expect.stringContaining('"imageUrl":"https://example.com/outfit-1.jpg"'),
+        })
+      );
+    });
+  });
+
+  it('rejects an edit date after the user local calendar day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-06-30T06:30:00.000Z'));
+
+    globalThis.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: 1,
+            title: 'Casual Friday',
+            imageUrl: 'https://example.com/outfit-1.jpg',
+            wornOn: new Date(2026, 5, 29, 12).toISOString(),
+            items: [],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories });
+
+    renderPage();
+    await screen.findByRole('heading', { name: 'Casual Friday' });
+
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowValue = [
+      tomorrow.getFullYear(),
+      String(tomorrow.getMonth() + 1).padStart(2, '0'),
+      String(tomorrow.getDate()).padStart(2, '0'),
+    ].join('-');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getAllByPlaceholderText('Date worn')[1], {
+      target: { value: tomorrowValue },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('The date worn cannot be in the future.')).toBeInTheDocument();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads an edited outfit date using the local calendar day', async () => {
+    const wornOn = '2026-06-30T01:00:00.000Z';
+    const expectedDate = new Date(wornOn);
+    const expectedValue = [
+      expectedDate.getFullYear(),
+      String(expectedDate.getMonth() + 1).padStart(2, '0'),
+      String(expectedDate.getDate()).padStart(2, '0'),
+    ].join('-');
+
+    globalThis.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: 1,
+            title: 'Casual Friday',
+            imageUrl: 'https://example.com/outfit-1.jpg',
+            wornOn,
+            items: [],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => mockCategories });
+
+    renderPage();
+    await screen.findByRole('heading', { name: 'Casual Friday' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+    expect(screen.getAllByPlaceholderText('Date worn')[1]).toHaveValue(expectedValue);
   });
 
   it('cleans up an uploaded image when outfit creation fails', async () => {
